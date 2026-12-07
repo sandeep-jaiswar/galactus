@@ -16,9 +16,7 @@ python = "^3.10"
 jugaad-data = "^0.29"
 pandas = "^2.0"
 numpy = "^1.24"
-requests = "^2.31"
-fastapi = "^0.127.0"
-uvicorn = { version = "^0.38.0", extras = ["standard"] }
+requests = "^2.33"
 
 # Data science stack (to be added as needed)
 # matplotlib = "^3.7"
