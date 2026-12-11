@@ -461,7 +461,7 @@ jobs:
   backtest-regression:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
       - name: Build Rust harness
         run: cargo build --release -p galactus-core
       

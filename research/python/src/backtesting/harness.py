@@ -13,6 +13,7 @@ See: docs/07-backtesting-and-validation/galactus-backtesting-harness.md
 
 import json
 import logging
+from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -293,6 +294,12 @@ class SnapshotRecorder:
         return df.to_csv(index=False)
 
 
+# A pressure detection is a false positive when regime confidence is below this
+FALSE_PRESSURE_MAX_REGIME_CONFIDENCE = 0.7
+# ...or when the market is more stable than this
+FALSE_PRESSURE_MIN_STABILITY = 0.85
+
+
 class BacktestEvaluator:
     """Evaluates inference quality without outcome awareness"""
 
@@ -340,7 +347,7 @@ class BacktestEvaluator:
         regimes = set()
         for snapshot in snapshots:
             regimes.add(snapshot.regime.classification)
-        metrics.regimes_observed = list(regimes)
+        metrics.regimes_observed = sorted(regimes)
 
         # Count stress periods
         metrics.stress_periods_detected = sum(
@@ -391,6 +398,17 @@ class BacktestEvaluator:
         return failure_rate, failures
 
     @staticmethod
+    def is_false_pressure(snapshot: InferenceSnapshot) -> bool:
+        """Whether a pressure detection counts as a false positive.
+
+        Shared by the false pressure rate and the failure ledger so both agree.
+        """
+        return snapshot.capital_pressure.detected and (
+            snapshot.regime.confidence < FALSE_PRESSURE_MAX_REGIME_CONFIDENCE
+            or snapshot.stability_indicator > FALSE_PRESSURE_MIN_STABILITY
+        )
+
+    @staticmethod
     def evaluate_false_pressure_rate(snapshots: List[InferenceSnapshot]) -> float:
         """Evaluate false positive rate on pressure detection"""
         false_positives = 0
@@ -400,10 +418,7 @@ class BacktestEvaluator:
             if snapshot.capital_pressure.detected:
                 total_detections += 1
 
-                if (
-                    snapshot.regime.confidence < 0.7
-                    or snapshot.stability_indicator > 0.85
-                ):
+                if BacktestEvaluator.is_false_pressure(snapshot):
                     false_positives += 1
 
         return false_positives / total_detections if total_detections > 0 else 0.0
@@ -503,9 +518,8 @@ class BacktestEvaluator:
                         failure_categories.append(BacktestFailureCategory.REGIME_LAG)
 
             # False pressure
-            if snapshot.capital_pressure.detected:
-                if snapshot.regime.confidence < 0.6:
-                    failure_categories.append(BacktestFailureCategory.FALSE_PRESSURE)
+            if BacktestEvaluator.is_false_pressure(snapshot):
+                failure_categories.append(BacktestFailureCategory.FALSE_PRESSURE)
 
             # Overconfidence
             if (
@@ -657,6 +671,12 @@ class BacktestHarness:
         # Build failure ledger
         failures = BacktestEvaluator.build_failure_ledger(snapshots)
         self.failure_ledger.record_failures(failures)
+
+        # Fill failure counts from the ledger so metrics and logs match it
+        self.metrics.total_failures = len(failures)
+        self.metrics.failures_by_category = dict(
+            Counter(f.category.value for f in failures)
+        )
 
         logger.info(
             f"Backtest complete: {self.metrics.total_snapshots} snapshots, "

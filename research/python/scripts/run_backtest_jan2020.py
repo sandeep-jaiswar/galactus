@@ -20,10 +20,10 @@ import logging
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import List, Dict, Tuple
+from typing import Dict, List, Tuple
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 # Add research module to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
@@ -40,7 +40,6 @@ from backtesting import (
     PressureSnapshot,
     RegimeSnapshot,
 )
-from data import GalactusDataProvider
 
 logging.basicConfig(
     level=logging.INFO,
@@ -61,9 +60,6 @@ def generate_jan2020_market_events():
     """
 
     logger.info("Fetching real market data for January 2020...")
-
-    # Initialize data provider
-    provider = GalactusDataProvider()
 
     # Key dates in January 2020
     # Jan 2: First trading day (NIFTY ~11,600, markets opened positive after holiday)

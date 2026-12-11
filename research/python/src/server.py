@@ -1,7 +1,7 @@
 from typing import Any, Dict, List
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from data import provider
 
@@ -14,7 +14,8 @@ class OHLCBar(BaseModel):
     high: float
     low: float
     close: float
-    volume: int
+    # Non-negative to match the Rust client's unsigned `volume: u64`
+    volume: int = Field(ge=0)
 
 
 @app.get("/v1/historical/{symbol}", response_model=List[OHLCBar])

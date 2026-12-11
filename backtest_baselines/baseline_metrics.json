@@ -1,0 +1,22 @@
+{
+  "run_name": "example_backtest_2025_12_29",
+  "galactus_version": "0.1.0",
+  "metrics": {
+    "total_snapshots": 100,
+    "total_failures": 1,
+    "high_confidence_failure_rate": 0.02,
+    "false_pressure_rate": 0.0,
+    "average_regime_lag_days": 0.034722222222222224,
+    "silence_correctness_rate": 1.0,
+    "kill_switch_anticipation": 0.0,
+    "confidence_calibration_error": 0.1475,
+    "failures_by_category": {
+      "regime_lag": 1
+    },
+    "regimes_observed": [
+      "Expiry Compression",
+      "Normal Derivatives Dominance"
+    ],
+    "stress_periods_detected": 0
+  }
+}

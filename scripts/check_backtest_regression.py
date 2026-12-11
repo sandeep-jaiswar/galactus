@@ -160,6 +160,10 @@ def main():
         sys.exit(1)
 
     if not baseline:
+        if args.fail_on_regression:
+            print("ERROR: No baseline metrics found. Cannot check for regressions.")
+            print("Commit an approved baseline before enabling --fail-on-regression.")
+            sys.exit(1)
         print("WARNING: No baseline metrics found. Skipping regression check.")
         print("Create baseline with: cp current.json baseline.json")
         sys.exit(0)
