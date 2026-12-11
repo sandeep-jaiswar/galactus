@@ -14,12 +14,11 @@ See: docs/07-backtesting-and-validation/galactus-backtesting-harness.md
 import json
 import logging
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
-
 
 logger = logging.getLogger(__name__)
 
@@ -401,7 +400,10 @@ class BacktestEvaluator:
             if snapshot.capital_pressure.detected:
                 total_detections += 1
 
-                if snapshot.regime.confidence < 0.7 or snapshot.stability_indicator > 0.85:
+                if (
+                    snapshot.regime.confidence < 0.7
+                    or snapshot.stability_indicator > 0.85
+                ):
                     false_positives += 1
 
         return false_positives / total_detections if total_detections > 0 else 0.0
@@ -527,7 +529,10 @@ class BacktestEvaluator:
                         confidence_at_failure=snapshot.overall_confidence,
                         was_silenced=snapshot.silenced,
                         category=category,
-                        description=f"{category.value} in {snapshot.regime.classification} regime",
+                        description=(
+                            f"{category.value} in "
+                            f"{snapshot.regime.classification} regime"
+                        ),
                         root_cause="To be determined",
                     )
                 )

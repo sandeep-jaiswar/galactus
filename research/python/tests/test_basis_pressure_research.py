@@ -242,7 +242,10 @@ class TestSyntheticDataGeneration:
         risk_free_rate = 0.05
 
         futures_price, spot_price_out = generate_synthetic_basis_data(
-            spot_price, time_to_expiry, basis_pressure, risk_free_rate,
+            spot_price,
+            time_to_expiry,
+            basis_pressure,
+            risk_free_rate,
             allow_synthetic=True,
         )
 
@@ -263,7 +266,10 @@ class TestSyntheticDataGeneration:
         risk_free_rate = 0.05
 
         futures_price, spot_price_out = generate_synthetic_basis_data(
-            spot_price, time_to_expiry, basis_pressure, risk_free_rate,
+            spot_price,
+            time_to_expiry,
+            basis_pressure,
+            risk_free_rate,
             allow_synthetic=True,
         )
 
@@ -281,7 +287,10 @@ class TestSyntheticDataGeneration:
         risk_free_rate = 0.05
 
         futures_price, spot_price_out = generate_synthetic_basis_data(
-            spot_price, time_to_expiry, basis_pressure, risk_free_rate,
+            spot_price,
+            time_to_expiry,
+            basis_pressure,
+            risk_free_rate,
             allow_synthetic=True,
         )
 

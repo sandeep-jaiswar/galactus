@@ -12,6 +12,7 @@ Features:
 - Production-ready data structures
 """
 
+import os
 import time
 import warnings
 from dataclasses import dataclass
@@ -19,7 +20,6 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 import numpy as np
-import os
 import pandas as pd
 from jugaad_data.bse import BSELive
 from jugaad_data.nse import NSELive
@@ -744,7 +744,7 @@ class GalactusDataProvider:
             print(f"Error fetching option chain for {symbol}: {e}")
             return None
 
-    def get_historical_data(
+    def get_historical_data(  # noqa: C901
         self,
         symbol: str,
         days: int = 30,
@@ -845,7 +845,8 @@ class GalactusDataProvider:
 
         # Otherwise, prefer returning None so production paths must provide real history
         print(
-            f"No real historical data available for {symbol}; synthetic generation is disabled."
+            f"No real historical data available for {symbol}; "
+            "synthetic generation is disabled."
         )
         return None
 
@@ -974,7 +975,8 @@ class GalactusDataProvider:
         df.attrs["data_source"] = "synthetic"
         df.attrs["symbol"] = symbol
         df.attrs["note"] = (
-            "Synthetic data for backtesting - enabled by GALACTUS_ALLOW_SYNTHETIC or explicitly requested"
+            "Synthetic data for backtesting - enabled by GALACTUS_ALLOW_SYNTHETIC "
+            "or explicitly requested"
         )
 
         return df

@@ -227,7 +227,10 @@ class TestSyntheticDataGeneration:
         hedge_pressure = 0.5  # Bullish pressure
 
         syn_calls, syn_puts = generate_synthetic_hedge_data(
-            base_calls, base_puts, spot_price, hedge_pressure,
+            base_calls,
+            base_puts,
+            spot_price,
+            hedge_pressure,
             allow_synthetic=True,
         )
 
@@ -249,7 +252,10 @@ class TestSyntheticDataGeneration:
         hedge_pressure = 0.0
 
         syn_calls, syn_puts = generate_synthetic_hedge_data(
-            base_calls, base_puts, spot_price, hedge_pressure,
+            base_calls,
+            base_puts,
+            spot_price,
+            hedge_pressure,
             allow_synthetic=True,
         )
 
@@ -270,7 +276,10 @@ class TestSyntheticDataGeneration:
         hedge_pressure = -0.5  # Put-dominant pressure
 
         syn_calls, syn_puts = generate_synthetic_hedge_data(
-            base_calls, base_puts, spot_price, hedge_pressure,
+            base_calls,
+            base_puts,
+            spot_price,
+            hedge_pressure,
             allow_synthetic=True,
         )
 

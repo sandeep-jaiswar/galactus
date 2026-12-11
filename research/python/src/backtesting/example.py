@@ -20,7 +20,6 @@ from backtesting import (
     RegimeSnapshot,
 )
 
-
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -127,7 +126,8 @@ def main():
     logger.info(f"  Total Snapshots: {metrics_data['total_snapshots']}")
     logger.info(f"  Total Failures: {metrics_data['total_failures']}")
     logger.info(
-        f"  High-Confidence Failure Rate: {metrics_data['high_confidence_failure_rate']:.2%}"
+        "  High-Confidence Failure Rate: "
+        f"{metrics_data['high_confidence_failure_rate']:.2%}"
     )
     logger.info(f"  False Pressure Rate: {metrics_data['false_pressure_rate']:.2%}")
     logger.info(
@@ -140,7 +140,8 @@ def main():
         f"  Kill-Switch Anticipation: {metrics_data['kill_switch_anticipation']:.2%}"
     )
     logger.info(
-        f"  Confidence Calibration Error: {metrics_data['confidence_calibration_error']:.3f}"
+        "  Confidence Calibration Error: "
+        f"{metrics_data['confidence_calibration_error']:.3f}"
     )
     logger.info("")
 

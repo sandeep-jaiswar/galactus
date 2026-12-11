@@ -1,7 +1,7 @@
+from typing import Any, Dict, List
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from typing import List, Dict, Any
-import os
 
 from data import provider
 

@@ -10,10 +10,10 @@ Reduces regime lag by detecting:
 These signals anticipate regime changes 1-2 days early.
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional, Dict, List, Tuple
-import logging
+from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -344,7 +344,6 @@ class LeadingIndicatorsAnalyzer:
 
         # Combine signals
         avg_strength = sum(s.strength for s in signals) / len(signals)
-        avg_confidence = sum(s.confidence for s in signals) / len(signals)
 
         # Majority regime from signals
         regime_counts = {}
@@ -356,9 +355,15 @@ class LeadingIndicatorsAnalyzer:
 
         # Build recommendation
         if avg_strength > 0.8:
-            recommendation = f"⚠️ STRONG signals for {suggested_regime} within 1 day. Reduce confidence."
+            recommendation = (
+                f"⚠️ STRONG signals for {suggested_regime} within 1 day. "
+                "Reduce confidence."
+            )
         elif avg_strength > 0.6:
-            recommendation = f"⚠️ MODERATE signals for {suggested_regime} within 1-2 days. Watch closely."
+            recommendation = (
+                f"⚠️ MODERATE signals for {suggested_regime} within 1-2 days. "
+                "Watch closely."
+            )
         else:
             recommendation = (
                 f"⚠️ WEAK signals for {suggested_regime}. Continue monitoring."
