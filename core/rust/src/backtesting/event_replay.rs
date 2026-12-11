@@ -56,7 +56,7 @@ impl EventReplayEngine {
     /// Create a new replay engine
     pub fn new(mut events: Vec<CanonicalEvent>, speed: ReplaySpeed) -> Self {
         // Events must be sorted by event-time
-        events.sort_by(|a, b| a.event_time.cmp(&b.event_time));
+        events.sort_by_key(|a| a.event_time);
 
         let current_time = events
             .first()

@@ -192,7 +192,7 @@ class TestSyntheticDataGeneration:
         decay_rate = -0.5  # 50% decay over the period
         time_delta = 24.0  # Full day
 
-        synthetic = generate_synthetic_oi_data(base_oi, decay_rate, time_delta)
+        synthetic = generate_synthetic_oi_data(base_oi, decay_rate, time_delta, allow_synthetic=True)
 
         assert len(synthetic) == len(base_oi)
         assert all(k in synthetic for k in base_oi.keys())
@@ -208,7 +208,7 @@ class TestSyntheticDataGeneration:
         decay_rate = 0.0
         time_delta = 1.0
 
-        synthetic = generate_synthetic_oi_data(base_oi, decay_rate, time_delta)
+        synthetic = generate_synthetic_oi_data(base_oi, decay_rate, time_delta, allow_synthetic=True)
 
         # Should be close to original (within noise)
         for strike in base_oi:
@@ -220,7 +220,7 @@ class TestSyntheticDataGeneration:
         decay_rate = 0.5  # 50% building over the period
         time_delta = 24.0  # Full day
 
-        synthetic = generate_synthetic_oi_data(base_oi, decay_rate, time_delta)
+        synthetic = generate_synthetic_oi_data(base_oi, decay_rate, time_delta, allow_synthetic=True)
 
         total_original = sum(base_oi.values())
         total_synthetic = sum(synthetic.values())

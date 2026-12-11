@@ -67,7 +67,7 @@ impl FailureAnalyzer {
         }
 
         // Analyze each category
-        for (_, failures) in by_category.iter() {
+        for failures in by_category.values() {
             if failures.is_empty() {
                 continue;
             }
