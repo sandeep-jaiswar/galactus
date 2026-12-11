@@ -77,15 +77,18 @@ jobs:
           PYTHONPATH=research/python/src python research/python/src/backtesting/example.py
         continue-on-error: false
 
-      - name: Load baseline metrics
+      - name: Restore approved baseline metrics
         id: baseline
         run: |
-          if [ -f backtest_results/baseline_metrics.json ]; then
-            cat backtest_results/baseline_metrics.json
-          else
-            echo "No baseline metrics found"
+          # The approved baseline is committed to the repo and only changes
+          # through review. Fail if it is missing so the gate can't pass
+          # without comparing metrics.
+          if [ ! -f backtest_baselines/baseline_metrics.json ]; then
+            echo "::error::Approved baseline backtest_baselines/baseline_metrics.json is missing"
+            exit 1
           fi
-        continue-on-error: true
+          cp backtest_baselines/baseline_metrics.json backtest_results/baseline_metrics.json
+          cat backtest_results/baseline_metrics.json
 
       - name: Check regression
         run: |
@@ -161,11 +164,22 @@ jobs:
       - name: Analyze patterns
         run: |
           echo "## Failure Analysis"
-          if [ -f backtest_results/failures.csv ]; then
-            echo "Total failures: $(wc -l < backtest_results/failures.csv)"
-            echo ""
-            echo "Top failure categories:"
-            cut -d',' -f7 backtest_results/failures.csv | sort | uniq -c | sort -rn || true
+          if [ -f backtest_results/failures.json ]; then
+            # Count records from the JSON ledger, not CSV lines (no header,
+            # and quoted newlines in fields can't skew the count)
+            python3 - <<'PY'
+          import collections
+          import json
+
+          with open("backtest_results/failures.json") as f:
+              failures = json.load(f)
+          print(f"Total failures: {len(failures)}")
+          print()
+          print("Top failure categories:")
+          counts = collections.Counter(r["category"] for r in failures)
+          for category, count in counts.most_common():
+              print(f"{count:7d} {category}")
+          PY
           fi
         continue-on-error: true
 

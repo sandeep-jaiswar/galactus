@@ -207,9 +207,24 @@ impl IntentApi {
                     .map(|s| s.split(',').map(|p| p.trim().to_string()).collect())
                     .unwrap_or_else(|| vec!["NIFTY".to_string()]);
 
-                let client = crate::data::research_client::ResearchClient::new(&base_url);
-                for sym in symbols {
-                    match client.fetch_historical(&sym, 1) {
+                // ResearchClient uses blocking HTTP, so run it off the async
+                // runtime's worker threads
+                let fetch_url = base_url.clone();
+                let fetched = tokio::task::spawn_blocking(move || {
+                    let client = crate::data::research_client::ResearchClient::new(&fetch_url);
+                    symbols
+                        .into_iter()
+                        .map(|sym| {
+                            let result = client.fetch_historical(&sym, 1);
+                            (sym, result)
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await
+                .unwrap_or_default();
+
+                for (sym, result) in fetched {
+                    match result {
                         Ok(bars) => {
                             if let Some(last) = bars.last() {
                                 let now_ts = std::time::SystemTime::now()

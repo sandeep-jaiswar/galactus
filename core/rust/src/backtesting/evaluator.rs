@@ -12,10 +12,40 @@ use crate::backtesting::types::*;
 use ordered_float::OrderedFloat;
 use std::collections::BTreeMap;
 
+/// A pressure detection is a false positive when regime confidence is below this
+const FALSE_PRESSURE_MAX_REGIME_CONFIDENCE: f64 = 0.7;
+
+/// A pressure detection is a false positive when the market is more stable than this
+const FALSE_PRESSURE_MIN_STABILITY: f64 = 0.85;
+
+/// Stability below this counts as instability following a kill-switch trigger
+const KILL_SWITCH_INSTABILITY_THRESHOLD: f64 = 0.5;
+
+/// How many snapshots after a kill-switch trigger are checked for instability
+const KILL_SWITCH_LOOKAHEAD: usize = 30;
+
 /// Evaluates the quality of inferences without outcome awareness
 pub struct BacktestEvaluator;
 
 impl BacktestEvaluator {
+    /// Whether a snapshot's pressure detection counts as a false positive.
+    /// Shared by the aggregate metric and the failure ledger so both agree.
+    fn is_false_pressure(snapshot: &InferenceSnapshot) -> bool {
+        snapshot.capital_pressure.detected
+            && (snapshot.regime.confidence < FALSE_PRESSURE_MAX_REGIME_CONFIDENCE
+                || snapshot.stability_indicator > FALSE_PRESSURE_MIN_STABILITY)
+    }
+
+    /// Whether instability follows a snapshot within the kill-switch lookahead.
+    /// Shared by the anticipation metric and the failure ledger.
+    fn instability_follows(snapshots: &[InferenceSnapshot], idx: usize) -> bool {
+        snapshots
+            .iter()
+            .skip(idx + 1)
+            .take(KILL_SWITCH_LOOKAHEAD)
+            .any(|s| s.stability_indicator < KILL_SWITCH_INSTABILITY_THRESHOLD)
+    }
+
     /// Compute metrics from a set of snapshots
     pub fn compute_metrics(snapshots: &[InferenceSnapshot]) -> BacktestMetrics {
         let total_snapshots = snapshots.len() as u64;
@@ -167,12 +197,9 @@ impl BacktestEvaluator {
             if snapshot.capital_pressure.detected {
                 total_pressure_detections += 1;
 
-                // False positive if:
-                // - Pressure detected but market was stable
-                // - Pressure detected far from expiry/rebalance
-                // - Pressure detected with low confidence in regime
-                // Count as false positive if EITHER condition is met (not both)
-                if snapshot.regime.confidence < 0.7 || snapshot.stability_indicator > 0.85 {
+                // False positive if pressure was detected while the market was
+                // stable, or with low confidence in the regime (counted once)
+                if Self::is_false_pressure(snapshot) {
                     false_positives += 1;
                 }
             }
@@ -262,17 +289,8 @@ impl BacktestEvaluator {
             if snapshot.kill_switch_status.is_triggered() {
                 total_triggers += 1;
 
-                // Check if instability followed in next 30 snapshots
-                let mut instability_follows = false;
-
-                for future_snapshot in snapshots.iter().skip(idx + 1).take(30) {
-                    if future_snapshot.stability_indicator < 0.5 {
-                        instability_follows = true;
-                        break;
-                    }
-                }
-
-                if instability_follows {
+                // Check if instability followed within the lookahead window
+                if Self::instability_follows(snapshots, idx) {
                     anticipatory += 1;
                 }
             }
@@ -323,7 +341,7 @@ impl BacktestEvaluator {
             }
 
             // Check for false pressure
-            if snapshot.capital_pressure.detected && snapshot.regime.confidence < 0.6 {
+            if Self::is_false_pressure(snapshot) {
                 failure_categories.push(BacktestFailureCategory::FalsePressure);
             }
 
@@ -338,17 +356,11 @@ impl BacktestEvaluator {
             }
 
             // Check for kill-switch timing
-            if snapshot.kill_switch_status.is_triggered() && idx + 30 < snapshots.len() {
-                let mut instability_after = false;
-                for future in snapshots.iter().skip(idx + 1).take(30) {
-                    if future.stability_indicator < 0.3 {
-                        instability_after = true;
-                        break;
-                    }
-                }
-                if !instability_after {
-                    failure_categories.push(BacktestFailureCategory::KillSwitchEarly);
-                }
+            if snapshot.kill_switch_status.is_triggered()
+                && idx + KILL_SWITCH_LOOKAHEAD < snapshots.len()
+                && !Self::instability_follows(snapshots, idx)
+            {
+                failure_categories.push(BacktestFailureCategory::KillSwitchEarly);
             }
 
             // Create failure records
@@ -385,4 +397,101 @@ struct ConfidenceFailure {
     event_sequence: EventSequenceNumber,
     confidence: f64,
     regime: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::{DateTime, Utc};
+
+    fn snapshot(idx: u64, regime_confidence: f64, stability: f64) -> InferenceSnapshot {
+        InferenceSnapshot {
+            snapshot_id: format!("snap{idx}"),
+            event_timestamp: DateTime::<Utc>::UNIX_EPOCH + chrono::Duration::minutes(idx as i64),
+            event_sequence: idx + 1,
+            record_timestamp: DateTime::<Utc>::UNIX_EPOCH,
+            instrument: "NIFTY".to_string(),
+            regime: RegimeSnapshot {
+                classification: "Normal".to_string(),
+                confidence: regime_confidence,
+                supporting_signals: vec![],
+                conflicting_signals: vec![],
+                time_in_regime: 0,
+            },
+            capital_pressure: PressureSnapshot {
+                detected: false,
+                intensity: 0.0,
+                confidence: 0.8,
+                sources: vec![],
+                false_positive_rate: 0.05,
+            },
+            forced_flow: ForcedFlowSnapshot {
+                estimated_magnitude: 0.0,
+                confidence: 0.7,
+                primary_driver: None,
+                estimated_duration_minutes: None,
+            },
+            liquidity: LiquiditySnapshot {
+                bid_ask_spread: 10.0,
+                depth: 500.0,
+                quality: "normal".to_string(),
+                market_impact_time: 5.0,
+            },
+            overall_confidence: 0.5,
+            stability_indicator: stability,
+            silenced: false,
+            kill_switch_status: KillSwitchStatus::Active,
+            data_quality: DataQualitySnapshot {
+                missing_sources: vec![],
+                staleness_warnings: vec![],
+                validation_failures: vec![],
+                quality_score: 1.0,
+            },
+        }
+    }
+
+    fn ledger_count(failures: &[BacktestFailure], category: BacktestFailureCategory) -> usize {
+        failures.iter().filter(|f| f.category == category).count()
+    }
+
+    #[test]
+    fn test_false_pressure_metric_and_ledger_agree() {
+        // Regime confidence 0.65 was a false positive for the metric (< 0.7)
+        // but not for the ledger (< 0.6) before the thresholds were shared
+        let mut low_confidence = snapshot(0, 0.65, 0.5);
+        low_confidence.capital_pressure.detected = true;
+        // Both false-positive conditions at once still count one failure
+        let mut both = snapshot(1, 0.5, 0.9);
+        both.capital_pressure.detected = true;
+        let mut genuine = snapshot(2, 0.9, 0.5);
+        genuine.capital_pressure.detected = true;
+        let snapshots = vec![low_confidence, both, genuine];
+
+        let metrics = BacktestEvaluator::compute_metrics(&snapshots);
+        let failures = BacktestEvaluator::build_failure_ledger(&snapshots);
+
+        assert!((metrics.false_pressure_rate - 2.0 / 3.0).abs() < 1e-9);
+        assert_eq!(
+            ledger_count(&failures, BacktestFailureCategory::FalsePressure),
+            2
+        );
+    }
+
+    #[test]
+    fn test_kill_switch_metric_and_ledger_agree() {
+        // Stability 0.4 after a trigger was instability for the metric (< 0.5)
+        // but not for the ledger (< 0.3) before the thresholds were shared
+        let mut snapshots: Vec<_> = (0..40).map(|i| snapshot(i, 0.9, 0.9)).collect();
+        snapshots[0].kill_switch_status = KillSwitchStatus::TriggeredData;
+        snapshots[5].stability_indicator = 0.4;
+
+        let metrics = BacktestEvaluator::compute_metrics(&snapshots);
+        let failures = BacktestEvaluator::build_failure_ledger(&snapshots);
+
+        assert_eq!(metrics.kill_switch_anticipation, 1.0);
+        assert_eq!(
+            ledger_count(&failures, BacktestFailureCategory::KillSwitchEarly),
+            0
+        );
+    }
 }

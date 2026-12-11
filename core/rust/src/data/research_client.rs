@@ -9,6 +9,7 @@ pub struct OHLCBar {
     pub high: f64,
     pub low: f64,
     pub close: f64,
+    /// Non-negative traded volume; the research server enforces `volume >= 0`
     pub volume: u64,
 }
 

@@ -54,14 +54,34 @@ pub struct EventReplayEngine {
 
 impl EventReplayEngine {
     /// Create a new replay engine
-    pub fn new(mut events: Vec<CanonicalEvent>, speed: ReplaySpeed) -> Self {
+    ///
+    /// The replay clock starts at the first event's time. With no events it
+    /// starts at the Unix epoch, so identical inputs always produce the same
+    /// clock. Use [`EventReplayEngine::with_start_time`] to choose the start.
+    pub fn new(events: Vec<CanonicalEvent>, speed: ReplaySpeed) -> Self {
+        Self::build(events, speed, None)
+    }
+
+    /// Create a replay engine whose clock starts at `start_time`
+    pub fn with_start_time(
+        events: Vec<CanonicalEvent>,
+        speed: ReplaySpeed,
+        start_time: DateTime<Utc>,
+    ) -> Self {
+        Self::build(events, speed, Some(start_time))
+    }
+
+    fn build(
+        mut events: Vec<CanonicalEvent>,
+        speed: ReplaySpeed,
+        start_time: Option<DateTime<Utc>>,
+    ) -> Self {
         // Events must be sorted by event-time
         events.sort_by_key(|a| a.event_time);
 
-        let current_time = events
-            .first()
-            .map(|e| e.event_time)
-            .unwrap_or_else(Utc::now);
+        let current_time = start_time
+            .or_else(|| events.first().map(|e| e.event_time))
+            .unwrap_or(DateTime::<Utc>::UNIX_EPOCH);
 
         EventReplayEngine {
             events,
@@ -75,23 +95,14 @@ impl EventReplayEngine {
 
     /// Get the next batch of events that should be processed at this time
     ///
-    /// Returns:
-    /// - Events that arrived on-time (event_time <= current_time)
-    /// - Any late events that have now become available
+    /// Returns every historical and injected event with
+    /// `event_time <= current_time`, merged in event-time order. At equal
+    /// times, historical events come before injected ones. Injected events
+    /// that are still in the future stay queued.
     pub fn get_next_events(&mut self) -> Vec<CanonicalEvent> {
         let mut result = Vec::new();
 
-        // Add any queued late events first
-        while let Some(late_event) = self.late_events.pop_front() {
-            if late_event.event_time <= self.current_time {
-                result.push(late_event);
-            } else {
-                self.late_events.push_front(late_event);
-                break;
-            }
-        }
-
-        // Add on-time events
+        // On-time historical events (already sorted)
         while self.current_index < self.events.len() {
             let event = &self.events[self.current_index];
             if event.event_time <= self.current_time {
@@ -102,14 +113,33 @@ impl EventReplayEngine {
             }
         }
 
+        // Every injected event that is now due, keeping future ones queued
+        let current_time = self.current_time;
+        let (due, pending): (VecDeque<_>, VecDeque<_>) = self
+            .late_events
+            .drain(..)
+            .partition(|e| e.event_time <= current_time);
+        self.late_events = pending;
+        result.extend(due);
+
+        // Stable sort keeps historical-before-injected order at equal times
+        result.sort_by_key(|e| e.event_time);
         result
     }
 
     /// Advance the replay clock by one interval
-    /// Returns the new current time
+    /// Returns the new current time. Very large intervals saturate at the
+    /// latest time chrono can represent instead of overflowing.
     pub fn advance_time(&mut self, interval_seconds: u64) -> DateTime<Utc> {
         let multiplied_seconds = (interval_seconds as f64 * self.speed.multiplier()) as u64;
-        self.current_time += chrono::Duration::seconds(multiplied_seconds as i64);
+        let step = i64::try_from(multiplied_seconds)
+            .ok()
+            .and_then(chrono::Duration::try_seconds)
+            .unwrap_or(chrono::Duration::MAX);
+        self.current_time = self
+            .current_time
+            .checked_add_signed(step)
+            .unwrap_or(DateTime::<Utc>::MAX_UTC);
         self.current_time
     }
 
@@ -237,6 +267,72 @@ mod tests {
         for i in 0..engine.events.len() - 1 {
             assert!(engine.events[i].event_time <= engine.events[i + 1].event_time);
         }
+    }
+
+    fn event_at(id: &str, time: DateTime<Utc>) -> CanonicalEvent {
+        CanonicalEvent {
+            event_id: crate::data::EventId(id.to_string()),
+            event_type: crate::data::EventType::System,
+            event_time: time,
+            source: crate::data::DataSource("Realtime".to_string()),
+            instruments: vec![crate::data::Instrument("NIFTY".to_string())],
+            payload: crate::data::EventPayload::NoOp,
+            completeness: crate::data::Completeness::Complete,
+            schema_version: crate::data::SchemaVersion("1".to_string()),
+        }
+    }
+
+    fn ids(events: &[CanonicalEvent]) -> Vec<String> {
+        events.iter().map(|e| e.event_id.0.clone()).collect()
+    }
+
+    #[test]
+    fn test_empty_replay_clock_is_deterministic() {
+        let a = EventReplayEngine::new(vec![], ReplaySpeed::RealTime);
+        let b = EventReplayEngine::new(vec![], ReplaySpeed::RealTime);
+        assert_eq!(a.current_time(), b.current_time());
+        assert_eq!(a.current_time(), DateTime::<Utc>::UNIX_EPOCH);
+
+        let start = DateTime::<Utc>::UNIX_EPOCH + chrono::Duration::days(1);
+        let c = EventReplayEngine::with_start_time(vec![], ReplaySpeed::RealTime, start);
+        assert_eq!(c.current_time(), start);
+    }
+
+    #[test]
+    fn test_injected_events_merge_in_time_order() {
+        let t0 = DateTime::<Utc>::UNIX_EPOCH;
+        let t5 = t0 + chrono::Duration::seconds(5);
+        let t10 = t0 + chrono::Duration::seconds(10);
+        let mut engine = EventReplayEngine::new(
+            vec![event_at("h0", t0), event_at("h10", t10)],
+            ReplaySpeed::RealTime,
+        );
+        engine.advance_time(10);
+        engine.inject_late_event(event_at("late5", t5));
+
+        assert_eq!(ids(&engine.get_next_events()), vec!["h0", "late5", "h10"]);
+    }
+
+    #[test]
+    fn test_future_injection_does_not_block_due_events() {
+        let t0 = DateTime::<Utc>::UNIX_EPOCH;
+        let mut engine = EventReplayEngine::new(vec![event_at("h0", t0)], ReplaySpeed::RealTime);
+        engine.advance_time(10);
+        engine.inject_late_event(event_at("future20", t0 + chrono::Duration::seconds(20)));
+        engine.inject_late_event(event_at("due5", t0 + chrono::Duration::seconds(5)));
+
+        assert_eq!(ids(&engine.get_next_events()), vec!["h0", "due5"]);
+        assert!(engine.has_pending_recompute());
+
+        engine.advance_time(10);
+        assert_eq!(ids(&engine.get_next_events()), vec!["future20"]);
+        assert!(engine.is_complete());
+    }
+
+    #[test]
+    fn test_advance_time_saturates() {
+        let mut engine = EventReplayEngine::new(vec![], ReplaySpeed::Fast100x);
+        assert_eq!(engine.advance_time(u64::MAX), DateTime::<Utc>::MAX_UTC);
     }
 
     #[test]
