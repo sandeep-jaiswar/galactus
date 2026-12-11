@@ -227,7 +227,11 @@ class TestSyntheticDataGeneration:
         hedge_pressure = 0.5  # Bullish pressure
 
         syn_calls, syn_puts = generate_synthetic_hedge_data(
-            base_calls, base_puts, spot_price, hedge_pressure
+            base_calls,
+            base_puts,
+            spot_price,
+            hedge_pressure,
+            allow_synthetic=True,
         )
 
         assert len(syn_calls) == len(base_calls)
@@ -248,7 +252,11 @@ class TestSyntheticDataGeneration:
         hedge_pressure = 0.0
 
         syn_calls, syn_puts = generate_synthetic_hedge_data(
-            base_calls, base_puts, spot_price, hedge_pressure
+            base_calls,
+            base_puts,
+            spot_price,
+            hedge_pressure,
+            allow_synthetic=True,
         )
 
         # Should be close to original (within noise tolerance)
@@ -268,7 +276,11 @@ class TestSyntheticDataGeneration:
         hedge_pressure = -0.5  # Put-dominant pressure
 
         syn_calls, syn_puts = generate_synthetic_hedge_data(
-            base_calls, base_puts, spot_price, hedge_pressure
+            base_calls,
+            base_puts,
+            spot_price,
+            hedge_pressure,
+            allow_synthetic=True,
         )
 
         total_syn_calls = sum(syn_calls.values())

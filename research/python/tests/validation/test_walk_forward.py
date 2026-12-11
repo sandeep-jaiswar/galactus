@@ -15,7 +15,7 @@ import unittest  # noqa: E402
 from datetime import datetime  # noqa: E402
 
 from validation import ValidationError  # noqa: E402
-from validation import (
+from validation import (  # noqa: E402
     ValidationConfig,
     ValidationWindow,
     WalkForwardValidator,

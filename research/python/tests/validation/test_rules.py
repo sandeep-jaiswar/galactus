@@ -17,7 +17,7 @@ import unittest  # noqa: E402
 from datetime import datetime  # noqa: E402
 
 from validation.rules import EventTimeValidator  # noqa: E402
-from validation.rules import (
+from validation.rules import (  # noqa: E402
     ForbiddenPracticesDetector,
     LogicFreezeValidator,
     RegimeCoverageValidator,
